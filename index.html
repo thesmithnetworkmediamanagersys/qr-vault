@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Locked</title>
+<style>
+  :root{
+    --bg:#0b0e14; --card:rgba(255,255,255,.055); --edge:rgba(255,255,255,.12);
+    --tx:#eef2f8; --dim:#8a93a6; --gold:#e8b84b; --bad:#ff5d6c; --ok:#53d28a;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{
+    background:radial-gradient(1200px 700px at 50% -10%, #1a2030 0%, var(--bg) 55%);
+    color:var(--tx); font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    display:flex; align-items:center; justify-content:center; padding:20px;
+  }
+  .card{
+    width:100%; max-width:420px; background:var(--card); border:1px solid var(--edge);
+    border-radius:22px; padding:34px 26px 28px; text-align:center;
+    backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+    box-shadow:0 30px 80px rgba(0,0,0,.55);
+  }
+  .lock{font-size:46px; line-height:1; margin-bottom:10px}
+  h1{font-size:21px; margin:0 0 4px; font-weight:700; letter-spacing:.3px}
+  .sub{color:var(--dim); font-size:13.5px; margin:0 0 22px}
+  .title-chip{
+    display:inline-block; margin:0 0 18px; padding:5px 14px; border-radius:999px;
+    background:rgba(232,184,75,.12); border:1px solid rgba(232,184,75,.35);
+    color:var(--gold); font-size:13px; font-weight:600; max-width:100%;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .pwrow{position:relative; margin-bottom:14px}
+  #code{
+    width:100%; padding:15px 52px 15px 16px; font-size:20px; text-align:center;
+    background:rgba(0,0,0,.35); color:var(--tx); border:1.5px solid var(--edge);
+    border-radius:14px; outline:none; letter-spacing:2px;
+  }
+  #code:focus{border-color:var(--gold)}
+  #eye{
+    position:absolute; right:8px; top:50%; transform:translateY(-50%);
+    background:none; border:none; font-size:20px; cursor:pointer; color:var(--dim); padding:8px;
+  }
+  #go{
+    width:100%; padding:15px; font-size:17px; font-weight:700; letter-spacing:.4px;
+    background:linear-gradient(180deg,#f2c75d,#d9a637); color:#1b1405; border:none;
+    border-radius:14px; cursor:pointer; margin-top:2px;
+  }
+  #go:active{transform:scale(.985)}
+  #go[disabled]{opacity:.55}
+  .msg{min-height:22px; font-size:13.5px; margin-top:12px; color:var(--dim)}
+  .msg.bad{color:var(--bad); font-weight:600}
+  .shake{animation:sh .45s}
+  @keyframes sh{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-7px)}40%,60%{transform:translateX(7px)}}
+  /* revealed content */
+  #result{display:none; text-align:left}
+  #result.show{display:block}
+  .okline{display:flex; align-items:center; gap:8px; justify-content:center; color:var(--ok); font-weight:700; margin-bottom:16px}
+  .content-box{
+    background:rgba(0,0,0,.35); border:1px solid var(--edge); border-radius:14px;
+    padding:16px; font-size:16px; word-wrap:break-word; white-space:pre-wrap; max-height:46vh; overflow:auto;
+  }
+  .kv{display:flex; justify-content:space-between; gap:10px; padding:9px 2px; border-bottom:1px solid rgba(255,255,255,.07); font-size:15px}
+  .kv:last-child{border-bottom:none}
+  .kv b{color:var(--dim); font-weight:600; flex:0 0 auto}
+  .kv span{text-align:right; word-break:break-all}
+  .btn{
+    display:block; width:100%; margin-top:12px; padding:14px; font-size:16px; font-weight:700;
+    border:none; border-radius:13px; cursor:pointer; text-align:center; text-decoration:none;
+    background:linear-gradient(180deg,#f2c75d,#d9a637); color:#1b1405;
+  }
+  .btn.ghost{background:rgba(255,255,255,.08); color:var(--tx); border:1px solid var(--edge)}
+  img.revealed{max-width:100%; border-radius:12px; display:block}
+  .prog{font-size:13px; color:var(--dim); margin-top:10px}
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <div id="gate">
+    <div class="lock">🔒</div>
+    <h1>This code is locked</h1>
+    <p class="sub">Enter the secret code to reveal it</p>
+    <div id="chip" class="title-chip" style="display:none"></div>
+    <div class="pwrow">
+      <input id="code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Secret code">
+      <button id="eye" type="button" aria-label="show code">👁</button>
+    </div>
+    <button id="go" type="button">Unlock</button>
+    <div class="msg" id="msg"></div>
+  </div>
+  <div id="result">
+    <div class="okline">✅ Unlocked</div>
+    <div id="out"></div>
+  </div>
+</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const te = new TextEncoder();
+
+function b64uToBytes(s){
+  s = s.replace(/-/g,'+').replace(/_/g,'/');
+  while (s.length % 4) s += '=';
+  const bin = atob(s), a = new Uint8Array(bin.length);
+  for (let i=0;i<bin.length;i++) a[i] = bin.charCodeAt(i);
+  return a;
+}
+function b64ToBytes(s){
+  const bin = atob(s), a = new Uint8Array(bin.length);
+  for (let i=0;i<bin.length;i++) a[i] = bin.charCodeAt(i);
+  return a;
+}
+
+let payload = null;
+try {
+  const frag = location.hash.slice(1);
+  if (frag) payload = JSON.parse(new TextDecoder().decode(b64uToBytes(frag)));
+} catch(e){ payload = null; }
+
+if (!payload || !payload.s || !payload.i) {
+  $('gate').innerHTML = '<div class="lock">🤔</div><h1>Nothing here</h1><p class="sub">This link is missing its locked data. Scan the full QR code again.</p>';
+} else if (payload.n) {
+  const chip = $('chip');
+  chip.textContent = payload.n;
+  chip.style.display = 'inline-block';
+}
+
+$('eye').onclick = () => {
+  const c = $('code');
+  c.type = (c.type === 'password') ? 'text' : 'password';
+};
+$('code').addEventListener('keydown', e => { if (e.key === 'Enter') unlock(); });
+$('go').onclick = unlock;
+
+async function deriveKey(pass, salt){
+  const norm = pass.normalize('NFC');
+  const base = await crypto.subtle.importKey('raw', te.encode(norm), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    {name:'PBKDF2', salt, iterations:300000, hash:'SHA-256'},
+    base, {name:'AES-GCM', length:256}, false, ['decrypt']
+  );
+}
+
+async function unlock(){
+  if (!payload) return;
+  const pass = $('code').value;
+  if (!pass){ fail('Type the secret code first'); return; }
+  $('go').disabled = true; $('msg').className='msg'; $('msg').textContent = 'Unlocking…';
+  try {
+    const salt = b64ToBytes(payload.s);
+    const iv   = b64ToBytes(payload.i);
+    const key  = await deriveKey(pass, salt);
+    let cipher;
+    if (payload.c) {
+      cipher = b64ToBytes(payload.c);
+    } else if (payload.f) {
+      $('msg').textContent = 'Downloading locked file…';
+      const r = await fetch(payload.f);
+      if (!r.ok) throw new Error('fetch');
+      cipher = new Uint8Array(await r.arrayBuffer());
+      $('msg').textContent = 'Unlocking…';
+    } else throw new Error('nodata');
+    const plainBuf = await crypto.subtle.decrypt({name:'AES-GCM', iv}, key, cipher);
+    reveal(new Uint8Array(plainBuf));
+  } catch(err){
+    if (err && err.message === 'fetch') fail('Could not download the locked file. Check your connection.');
+    else fail('Wrong code — try again');
+  }
+  $('go').disabled = false;
+}
+
+function fail(t){
+  const m = $('msg'); m.textContent = t; m.className = 'msg bad';
+  const card = $('card'); card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+}
+
+function esc(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+
+function reveal(bytes){
+  const out = $('out');
+  const t = payload.t || 'text';
+  const td = new TextDecoder();
+  if (t === 'text'){
+    const txt = td.decode(bytes);
+    out.innerHTML = '<div class="content-box">'+esc(txt)+'</div><button class="btn ghost" id="cpy">Copy</button>';
+    $('cpy').onclick = () => { navigator.clipboard.writeText(txt).then(()=>{ $('cpy').textContent='Copied ✓'; }); };
+  } else if (t === 'url'){
+    const url = td.decode(bytes).trim();
+    out.innerHTML = '<div class="content-box" style="text-align:center">'+esc(url)+'</div>'+
+      '<a class="btn" id="opn" rel="noopener">Open link</a><button class="btn ghost" id="cpy">Copy link</button>';
+    $('opn').href = url;
+    $('cpy').onclick = () => { navigator.clipboard.writeText(url).then(()=>{ $('cpy').textContent='Copied ✓'; }); };
+  } else if (t === 'wifi'){
+    const w = JSON.parse(td.decode(bytes));
+    out.innerHTML = '<div class="content-box">'+
+      '<div class="kv"><b>Network</b><span>'+esc(w.ssid||'')+'</span></div>'+
+      '<div class="kv"><b>Password</b><span>'+esc(w.pass||'')+'</span></div>'+
+      (w.sec?'<div class="kv"><b>Security</b><span>'+esc(w.sec)+'</span></div>':'')+
+      '</div><button class="btn ghost" id="cpy">Copy password</button>';
+    $('cpy').onclick = () => { navigator.clipboard.writeText(w.pass||'').then(()=>{ $('cpy').textContent='Copied ✓'; }); };
+  } else if (t === 'contact'){
+    const c = JSON.parse(td.decode(bytes));
+    let rows = '';
+    for (const [k,label] of [['name','Name'],['phone','Phone'],['email','Email'],['org','Company'],['addr','Address'],['note','Note']])
+      if (c[k]) rows += '<div class="kv"><b>'+label+'</b><span>'+esc(c[k])+'</span></div>';
+    out.innerHTML = '<div class="content-box">'+rows+'</div><button class="btn ghost" id="vcf">Save contact (vCard)</button>';
+    $('vcf').onclick = () => {
+      const v = 'BEGIN:VCARD\nVERSION:3.0\nFN:'+(c.name||'')+'\n'+(c.phone?('TEL:'+c.phone+'\n'):'')+
+        (c.email?('EMAIL:'+c.email+'\n'):'')+(c.org?('ORG:'+c.org+'\n'):'')+(c.addr?('ADR:;;'+c.addr+';;;;\n'):'')+'END:VCARD';
+      dl(new Blob([v],{type:'text/vcard'}), (c.name||'contact')+'.vcf');
+    };
+  } else if (t === 'image'){
+    const blob = new Blob([bytes], {type: payload.mt || 'image/png'});
+    const u = URL.createObjectURL(blob);
+    out.innerHTML = '<img class="revealed" id="im"><button class="btn ghost" id="sv">Save picture</button>';
+    $('im').src = u;
+    $('sv').onclick = () => dl(blob, payload.fn || 'picture.png');
+  } else { /* generic file */
+    const blob = new Blob([bytes], {type: payload.mt || 'application/octet-stream'});
+    const name = payload.fn || 'file';
+    out.innerHTML = '<div class="content-box" style="text-align:center">📄 '+esc(name)+
+      '<div class="prog">'+(bytes.length/1024 < 1024 ? (bytes.length/1024).toFixed(0)+' KB' : (bytes.length/1048576).toFixed(1)+' MB')+'</div></div>'+
+      '<a class="btn" id="opn">Open</a><button class="btn ghost" id="sv">Save file</button>';
+    const u = URL.createObjectURL(blob);
+    $('opn').href = u; $('opn').target = '_blank';
+    $('sv').onclick = () => dl(blob, name);
+  }
+  $('gate').style.display = 'none';
+  $('result').className = 'show';
+  $('result').style.display = 'block';
+}
+
+function dl(blob, name){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+</script>
+</body>
+</html>
