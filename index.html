@@ -157,18 +157,27 @@ function b64ToBytes(s){
 }
 
 let payload = null;
-try {
-  const frag = location.hash.slice(1);
-  if (frag) payload = JSON.parse(new TextDecoder().decode(b64uToBytes(frag)));
-} catch(e){ payload = null; }
+(async () => {
+  try {
+    const frag = location.hash.slice(1);
+    if (frag.startsWith('k=')) {
+      // tiny-QR pointer mode: the details live in a small json next to the blob
+      const tok = frag.slice(2).replace(/[^a-f0-9]/gi, '');
+      const r = await fetch('files/' + tok + '.json');
+      if (r.ok) payload = await r.json();
+    } else if (frag) {
+      payload = JSON.parse(new TextDecoder().decode(b64uToBytes(frag)));
+    }
+  } catch(e){ payload = null; }
 
-if (!payload || !payload.s || (!payload.i && !payload.fs)) {
-  $('gate').innerHTML = '<div class="lock">🤔</div><h1>Nothing here</h1><p class="sub">This link is missing its locked data. Scan the full QR code again.</p>';
-} else if (payload.n) {
-  const chip = $('chip');
-  chip.textContent = payload.n;
-  chip.style.display = 'inline-block';
-}
+  if (!payload || !payload.s || (!payload.i && !payload.fs)) {
+    $('gate').innerHTML = '<div class="lock">🤔</div><h1>Nothing here yet</h1><p class="sub">If this QR was made moments ago, it goes live within a minute — try again.<br>Otherwise scan the full QR code again.</p>';
+  } else if (payload.n) {
+    const chip = $('chip');
+    chip.textContent = payload.n;
+    chip.style.display = 'inline-block';
+  }
+})();
 
 $('eye').onclick = () => {
   const c = $('code');
