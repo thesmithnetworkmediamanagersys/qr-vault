@@ -149,7 +149,7 @@ try {
   if (frag) payload = JSON.parse(new TextDecoder().decode(b64uToBytes(frag)));
 } catch(e){ payload = null; }
 
-if (!payload || !payload.s || !payload.i) {
+if (!payload || !payload.s || (!payload.i && !payload.fs)) {
   $('gate').innerHTML = '<div class="lock">🤔</div><h1>Nothing here</h1><p class="sub">This link is missing its locked data. Scan the full QR code again.</p>';
 } else if (payload.n) {
   const chip = $('chip');
@@ -180,8 +180,28 @@ async function unlock(){
   $('go').disabled = true; $('msg').className='msg'; $('msg').textContent = 'Unlocking…';
   try {
     const salt = b64ToBytes(payload.s);
-    const iv   = b64ToBytes(payload.i);
     const key  = await deriveKey(pass, salt);
+    if (payload.fs) {              // big file in armored pieces — no limit
+      const parts = [];
+      for (let i = 0; i < payload.fs.length; i++) {
+        $('msg').textContent = 'Downloading armored piece ' + (i+1) + ' of ' + payload.fs.length + '…';
+        const r = await fetch(payload.fs[i]);
+        if (!r.ok) throw new Error('fetch');
+        const buf = new Uint8Array(await r.arrayBuffer());
+        $('msg').textContent = 'Unlocking piece ' + (i+1) + ' of ' + payload.fs.length + '…';
+        const pt = await crypto.subtle.decrypt(
+          {name:'AES-GCM', iv: buf.subarray(0,12), additionalData: te.encode(String(i))},
+          key, buf.subarray(12));
+        parts.push(new Uint8Array(pt));
+      }
+      let tot = 0; for (const p of parts) tot += p.length;
+      const all = new Uint8Array(tot); let off = 0;
+      for (const p of parts) { all.set(p, off); off += p.length; }
+      reveal(all);
+      $('go').disabled = false;
+      return;
+    }
+    const iv   = b64ToBytes(payload.i);
     let cipher;
     if (payload.c) {
       cipher = b64ToBytes(payload.c);
