@@ -27,8 +27,11 @@
          color:#4a5468; font-weight:700}
   .brand b{color:#19ffa8; font-size:9px; vertical-align:1px}
   .lock{font-size:46px; line-height:1; margin-bottom:10px}
+  .hero{margin:2px auto 10px; display:block}
+  .wordmark{font-size:17px; font-weight:800; letter-spacing:4px; color:var(--gold);
+            margin:0 0 6px; text-shadow:0 0 18px rgba(232,184,75,.45)}
   h1{font-size:21px; margin:0 0 4px; font-weight:700; letter-spacing:.3px}
-  .sub{color:var(--dim); font-size:13.5px; margin:0 0 22px}
+  .sub{color:var(--dim); font-size:13.5px; margin:0 0 22px; letter-spacing:.5px}
   .title-chip{
     display:inline-block; margin:0 0 18px; padding:5px 14px; border-radius:999px;
     background:rgba(232,184,75,.12); border:1px solid rgba(232,184,75,.35);
@@ -82,12 +85,35 @@
 <body>
 <div class="card" id="card">
   <div id="gate">
-    <div class="lock">🔒</div>
-    <h1>This code is locked</h1>
-    <p class="sub">Enter the secret code to reveal it</p>
+    <svg class="hero" width="150" height="150" viewBox="0 0 150 150" aria-label="Bulwark lock">
+      <defs>
+        <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#c8951f"/>
+        </linearGradient>
+      </defs>
+      <g fill="#8a93a6" opacity="0.18">
+        <rect x="12" y="12" width="12" height="12" rx="3"/><rect x="34" y="12" width="12" height="12" rx="3"/>
+        <rect x="124" y="12" width="12" height="12" rx="3"/><rect x="12" y="34" width="12" height="12" rx="3"/>
+        <rect x="102" y="24" width="12" height="12" rx="3"/><rect x="124" y="46" width="12" height="12" rx="3"/>
+        <rect x="12" y="104" width="12" height="12" rx="3"/><rect x="26" y="124" width="12" height="12" rx="3"/>
+        <rect x="124" y="112" width="12" height="12" rx="3"/><rect x="104" y="126" width="12" height="12" rx="3"/>
+        <rect x="56" y="10" width="12" height="12" rx="3"/><rect x="134" y="80" width="10" height="10" rx="3"/>
+        <rect x="6" y="72" width="10" height="10" rx="3"/><rect x="80" y="130" width="12" height="12" rx="3"/>
+      </g>
+      <circle cx="75" cy="75" r="60" fill="none" stroke="#00e5ff" stroke-width="9" opacity="0.18"/>
+      <circle cx="75" cy="75" r="60" fill="none" stroke="#7df3ff" stroke-width="2.5" opacity="0.9"/>
+      <path d="M 57 66 v -11 a 18 18 0 0 1 36 0 v 11" fill="none"
+            stroke="url(#gold)" stroke-width="10" stroke-linecap="round"/>
+      <rect x="47" y="66" width="56" height="44" rx="11" fill="url(#gold)"/>
+      <circle cx="75" cy="83" r="7" fill="#140f03"/>
+      <rect x="71.8" y="87" width="6.4" height="14" rx="3" fill="#140f03"/>
+    </svg>
+    <div class="wordmark">BULWARK&nbsp;QR&nbsp;CIPHER</div>
+    <h1>This code is armored</h1>
+    <p class="sub">Enter highly equipped code</p>
     <div id="chip" class="title-chip" style="display:none"></div>
     <div class="pwrow">
-      <input id="code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Secret code">
+      <input id="code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Highly equipped code">
       <button id="eye" type="button" aria-label="show code">👁</button>
     </div>
     <button id="go" type="button">Unlock</button>
