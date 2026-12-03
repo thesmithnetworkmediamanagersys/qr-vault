@@ -210,6 +210,21 @@ function reveal(bytes){
         (c.email?('EMAIL:'+c.email+'\n'):'')+(c.org?('ORG:'+c.org+'\n'):'')+(c.addr?('ADR:;;'+c.addr+';;;;\n'):'')+'END:VCARD';
       dl(new Blob([v],{type:'text/vcard'}), (c.name||'contact')+'.vcf');
     };
+  } else if (t === 'video'){
+    const blob = new Blob([bytes], {type: payload.mt || 'video/mp4'});
+    const u = URL.createObjectURL(blob);
+    out.innerHTML = '<video class="revealed" id="vd" controls autoplay playsinline style="width:100%;border-radius:12px;background:#000"></video>'+
+      '<button class="btn ghost" id="sv">Save video</button>';
+    $('vd').src = u;
+    $('sv').onclick = () => dl(blob, payload.fn || 'video.mp4');
+  } else if (t === 'audio'){
+    const blob = new Blob([bytes], {type: payload.mt || 'audio/mpeg'});
+    const u = URL.createObjectURL(blob);
+    out.innerHTML = '<div class="content-box" style="text-align:center">🎵 '+esc(payload.fn||'audio')+'</div>'+
+      '<audio id="au" controls autoplay style="width:100%;margin-top:12px"></audio>'+
+      '<button class="btn ghost" id="sv">Save audio</button>';
+    $('au').src = u;
+    $('sv').onclick = () => dl(blob, payload.fn || 'audio.mp3');
   } else if (t === 'image'){
     const blob = new Blob([bytes], {type: payload.mt || 'image/png'});
     const u = URL.createObjectURL(blob);
