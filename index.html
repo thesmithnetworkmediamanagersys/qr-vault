@@ -20,8 +20,12 @@
     width:100%; max-width:420px; background:var(--card); border:1px solid var(--edge);
     border-radius:22px; padding:34px 26px 28px; text-align:center;
     backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
-    box-shadow:0 30px 80px rgba(0,0,0,.55);
+    box-shadow:0 30px 80px rgba(0,0,0,.55), 0 0 44px rgba(0,229,255,.10),
+               inset 0 0 0 1px rgba(0,229,255,.08);
   }
+  .brand{margin-top:20px; text-align:center; font-size:10.5px; letter-spacing:3.5px;
+         color:#4a5468; font-weight:700}
+  .brand b{color:#19ffa8; font-size:9px; vertical-align:1px}
   .lock{font-size:46px; line-height:1; margin-bottom:10px}
   h1{font-size:21px; margin:0 0 4px; font-weight:700; letter-spacing:.3px}
   .sub{color:var(--dim); font-size:13.5px; margin:0 0 22px}
@@ -93,6 +97,7 @@
     <div class="okline">✅ Unlocked</div>
     <div id="out"></div>
   </div>
+  <div class="brand"><b>●</b>&nbsp; BULWARK&nbsp;QR&nbsp;CIPHER</div>
 </div>
 <script>
 "use strict";
