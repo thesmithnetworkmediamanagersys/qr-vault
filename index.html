@@ -207,13 +207,22 @@ async function unlock(){
       const parts = [];
       for (let i = 0; i < payload.fs.length; i++) {
         $('msg').textContent = 'Downloading armored piece ' + (i+1) + ' of ' + payload.fs.length + '…';
-        const r = await fetch(payload.fs[i]);
-        if (!r.ok) throw new Error('fetch');
+        let r;
+        try { r = await fetch(payload.fs[i]); }
+        catch(e){ throw new Error('net:' + (i+1)); }
+        if (!r.ok) throw new Error('net:' + (i+1));
         const buf = new Uint8Array(await r.arrayBuffer());
         $('msg').textContent = 'Unlocking piece ' + (i+1) + ' of ' + payload.fs.length + '…';
-        const pt = await crypto.subtle.decrypt(
-          {name:'AES-GCM', iv: buf.subarray(0,12), additionalData: te.encode(String(i))},
-          key, buf.subarray(12));
+        let pt;
+        try {
+          pt = await crypto.subtle.decrypt(
+            {name:'AES-GCM', iv: buf.subarray(0,12), additionalData: te.encode(String(i))},
+            key, buf.subarray(12));
+        } catch(e){
+          // the FIRST piece failing = wrong code; a LATER piece failing
+          // means the code was right but that piece is damaged in storage
+          throw new Error(i === 0 ? 'wrongcode' : 'damaged:' + (i+1));
+        }
         parts.push(new Uint8Array(pt));
       }
       let tot = 0; for (const p of parts) tot += p.length;
@@ -237,7 +246,11 @@ async function unlock(){
     const plainBuf = await crypto.subtle.decrypt({name:'AES-GCM', iv}, key, cipher);
     reveal(new Uint8Array(plainBuf));
   } catch(err){
-    if (err && err.message === 'fetch') fail('Could not download the locked file. Check your connection.');
+    const m = (err && err.message) || '';
+    if (m === 'fetch') fail('Could not download the locked file. Check your connection.');
+    else if (m.indexOf('net:') === 0) fail('Could not download piece ' + m.slice(4) + ' — check your connection and try again.');
+    else if (m.indexOf('damaged:') === 0) fail('Your code is RIGHT — but piece ' + m.slice(8) + ' of this item is damaged in storage. Tell the owner to re-arm this QR.');
+    else if (err && (err.name === 'RangeError' || err.name === 'QuotaExceededError' || err instanceof RangeError)) fail('This item is too big for this device\'s browser memory — try a computer.');
     else fail('Wrong code — try again');
   }
   $('go').disabled = false;
