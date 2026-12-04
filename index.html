@@ -223,12 +223,12 @@ async function unlock(){
           // means the code was right but that piece is damaged in storage
           throw new Error(i === 0 ? 'wrongcode' : 'damaged:' + (i+1));
         }
-        parts.push(new Uint8Array(pt));
+        // each decrypted piece goes straight into browser-managed (disk-
+        // backed) storage — never one giant array in memory, so movies
+        // this big survive on phones
+        parts.push(new Blob([pt]));
       }
-      let tot = 0; for (const p of parts) tot += p.length;
-      const all = new Uint8Array(tot); let off = 0;
-      for (const p of parts) { all.set(p, off); off += p.length; }
-      reveal(all);
+      await reveal(new Blob(parts));
       $('go').disabled = false;
       return;
     }
@@ -244,7 +244,7 @@ async function unlock(){
       $('msg').textContent = 'Unlocking…';
     } else throw new Error('nodata');
     const plainBuf = await crypto.subtle.decrypt({name:'AES-GCM', iv}, key, cipher);
-    reveal(new Uint8Array(plainBuf));
+    await reveal(new Blob([plainBuf]));
   } catch(err){
     const m = (err && err.message) || '';
     if (m === 'fetch') fail('Could not download the locked file. Check your connection.');
@@ -263,22 +263,24 @@ function fail(t){
 
 function esc(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
 
-function reveal(bytes){
+async function reveal(data){
+  // `data` is a Blob: browser-managed storage, so big movies never sit
+  // in page memory. Media plays by STREAMING slices into the device's
+  // own player.
   const out = $('out');
   const t = payload.t || 'text';
-  const td = new TextDecoder();
   if (t === 'text'){
-    const txt = td.decode(bytes);
+    const txt = await data.text();
     out.innerHTML = '<div class="content-box">'+esc(txt)+'</div><button class="btn ghost" id="cpy">Copy</button>';
     $('cpy').onclick = () => { navigator.clipboard.writeText(txt).then(()=>{ $('cpy').textContent='Copied ✓'; }); };
   } else if (t === 'url'){
-    const url = td.decode(bytes).trim();
+    const url = (await data.text()).trim();
     out.innerHTML = '<div class="content-box" style="text-align:center">'+esc(url)+'</div>'+
       '<a class="btn" id="opn" rel="noopener">Open link</a><button class="btn ghost" id="cpy">Copy link</button>';
     $('opn').href = url;
     $('cpy').onclick = () => { navigator.clipboard.writeText(url).then(()=>{ $('cpy').textContent='Copied ✓'; }); };
   } else if (t === 'wifi'){
-    const w = JSON.parse(td.decode(bytes));
+    const w = JSON.parse(await data.text());
     out.innerHTML = '<div class="content-box">'+
       '<div class="kv"><b>Network</b><span>'+esc(w.ssid||'')+'</span></div>'+
       '<div class="kv"><b>Password</b><span>'+esc(w.pass||'')+'</span></div>'+
@@ -286,7 +288,7 @@ function reveal(bytes){
       '</div><button class="btn ghost" id="cpy">Copy password</button>';
     $('cpy').onclick = () => { navigator.clipboard.writeText(w.pass||'').then(()=>{ $('cpy').textContent='Copied ✓'; }); };
   } else if (t === 'contact'){
-    const c = JSON.parse(td.decode(bytes));
+    const c = JSON.parse(await data.text());
     let rows = '';
     for (const [k,label] of [['name','Name'],['phone','Phone'],['email','Email'],['org','Company'],['addr','Address'],['note','Note']])
       if (c[k]) rows += '<div class="kv"><b>'+label+'</b><span>'+esc(c[k])+'</span></div>';
@@ -297,14 +299,14 @@ function reveal(bytes){
       dl(new Blob([v],{type:'text/vcard'}), (c.name||'contact')+'.vcf');
     };
   } else if (t === 'video'){
-    const blob = new Blob([bytes], {type: payload.mt || 'video/mp4'});
+    const blob = data.slice(0, data.size, payload.mt || 'video/mp4');
     const u = URL.createObjectURL(blob);
     out.innerHTML = '<video class="revealed" id="vd" controls autoplay playsinline style="width:100%;border-radius:12px;background:#000"></video>'+
       '<button class="btn ghost" id="sv">Save video</button>';
     $('vd').src = u;
     $('sv').onclick = () => dl(blob, payload.fn || 'video.mp4');
   } else if (t === 'audio'){
-    const blob = new Blob([bytes], {type: payload.mt || 'audio/mpeg'});
+    const blob = data.slice(0, data.size, payload.mt || 'audio/mpeg');
     const u = URL.createObjectURL(blob);
     out.innerHTML = '<div class="content-box" style="text-align:center">🎵 '+esc(payload.fn||'audio')+'</div>'+
       '<audio id="au" controls autoplay style="width:100%;margin-top:12px"></audio>'+
@@ -312,38 +314,40 @@ function reveal(bytes){
     $('au').src = u;
     $('sv').onclick = () => dl(blob, payload.fn || 'audio.mp3');
   } else if (t === 'image'){
-    const blob = new Blob([bytes], {type: payload.mt || 'image/png'});
+    const blob = data.slice(0, data.size, payload.mt || 'image/png');
     const u = URL.createObjectURL(blob);
     out.innerHTML = '<img class="revealed" id="im"><button class="btn ghost" id="sv">Save picture</button>';
     $('im').src = u;
     $('sv').onclick = () => dl(blob, payload.fn || 'picture.png');
   } else if (t === 'folder'){
     let entries = null;
-    try { entries = parseZip(bytes); } catch(e){ entries = null; }
+    try { entries = await parseZip(data); } catch(e){ entries = null; }
     if (!entries || !entries.length){
-      const blob = new Blob([bytes], {type:'application/zip'});
+      const blob = data.slice(0, data.size, 'application/zip');
       out.innerHTML = '<div class="content-box" style="text-align:center">📁 '+
         esc(payload.fn||'folder')+'.zip</div><button class="btn" id="sv">Save folder (zip)</button>';
       $('sv').onclick = () => dl(blob, (payload.fn||'folder')+'.zip');
     } else {
       let iconUrl = null;
       const ic = entries.find(f => f.name === '__bulwark_icon__.png');
-      if (ic && ic.csize) iconUrl = URL.createObjectURL(
-        new Blob([bytes.subarray(ic.start, ic.start + ic.csize)], {type:'image/png'}));
+      if (ic && ic.csize){
+        const st = await entryStart(data, ic);
+        iconUrl = URL.createObjectURL(data.slice(st, st + ic.csize, 'image/png'));
+      }
       const list = entries.filter(f => f.name !== '__bulwark_icon__.png');
       const rootName = payload.fn || 'Folder';
       let rootPrefix = '';
       if (list.length && list.every(f => f.name.startsWith(rootName + '/')))
         rootPrefix = rootName + '/';
       document.querySelector('.card').style.maxWidth = '560px';
-      window.__folder = {bytes, list, iconUrl, rootName, rootPrefix};
+      window.__folder = {data, list, iconUrl, rootName, rootPrefix};
       renderFolder(rootPrefix);
     }
   } else { /* generic file */
-    const blob = new Blob([bytes], {type: payload.mt || 'application/octet-stream'});
+    const blob = data.slice(0, data.size, payload.mt || 'application/octet-stream');
     const name = payload.fn || 'file';
     out.innerHTML = '<div class="content-box" style="text-align:center">📄 '+esc(name)+
-      '<div class="prog">'+(bytes.length/1024 < 1024 ? (bytes.length/1024).toFixed(0)+' KB' : (bytes.length/1048576).toFixed(1)+' MB')+'</div></div>'+
+      '<div class="prog">'+(data.size/1024 < 1024 ? (data.size/1024).toFixed(0)+' KB' : (data.size/1048576).toFixed(1)+' MB')+'</div></div>'+
       '<a class="btn" id="opn">Open</a><button class="btn ghost" id="sv">Save file</button>';
     const u = URL.createObjectURL(blob);
     $('opn').href = u; $('opn').target = '_blank';
@@ -361,32 +365,45 @@ function dl(blob, name){
 }
 
 /* ---------- browsable locked folders ---------- */
-function parseZip(u8){           // STORED-only zip reader
-  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  let i = u8.length - 22;
-  const min = Math.max(0, u8.length - 65558);
-  while (i >= min && dv.getUint32(i, true) !== 0x06054b50) i--;
-  if (i < min) throw new Error('zip');
+async function parseZip(blob){   // STORED-only zip reader, Blob-based:
+  // reads ONLY the tiny directory at the end — the movie data itself is
+  // never pulled into memory
+  const tailLen = Math.min(blob.size, 65558);
+  const tail = new Uint8Array(await blob.slice(blob.size - tailLen).arrayBuffer());
+  const dv = new DataView(tail.buffer);
+  let i = tail.length - 22;
+  while (i >= 0 && dv.getUint32(i, true) !== 0x06054b50) i--;
+  if (i < 0) throw new Error('zip');
   const count = dv.getUint16(i + 10, true);
-  let off = dv.getUint32(i + 16, true);
+  const cdLen = dv.getUint32(i + 12, true);
+  const cdOff = dv.getUint32(i + 16, true);
+  const cd  = new Uint8Array(await blob.slice(cdOff, cdOff + cdLen).arrayBuffer());
+  const cdv = new DataView(cd.buffer);
   const td = new TextDecoder();
   const files = [];
+  let off = 0;
   for (let k = 0; k < count; k++){
-    if (dv.getUint32(off, true) !== 0x02014b50) throw new Error('zip');
-    const method = dv.getUint16(off + 10, true);
-    const csize  = dv.getUint32(off + 20, true);
-    const nlen   = dv.getUint16(off + 28, true);
-    const elen   = dv.getUint16(off + 30, true);
-    const clen   = dv.getUint16(off + 32, true);
-    const lho    = dv.getUint32(off + 42, true);
-    const name   = td.decode(u8.subarray(off + 46, off + 46 + nlen));
-    if (method === 0 && !name.endsWith('/')){
-      const nl = dv.getUint16(lho + 26, true), el = dv.getUint16(lho + 28, true);
-      files.push({name, csize, start: lho + 30 + nl + el});
-    }
+    if (cdv.getUint32(off, true) !== 0x02014b50) throw new Error('zip');
+    const method = cdv.getUint16(off + 10, true);
+    const csize  = cdv.getUint32(off + 20, true);
+    const nlen   = cdv.getUint16(off + 28, true);
+    const elen   = cdv.getUint16(off + 30, true);
+    const clen   = cdv.getUint16(off + 32, true);
+    const lho    = cdv.getUint32(off + 42, true);
+    const name   = td.decode(cd.subarray(off + 46, off + 46 + nlen));
+    if (method === 0 && !name.endsWith('/'))
+      files.push({name, csize, lho, start: null});
     off += 46 + nlen + elen + clen;
   }
   return files;
+}
+
+async function entryStart(blob, f){
+  // where this entry's data begins: read its 30-byte local header lazily
+  if (f.start != null) return f.start;
+  const h = new DataView(await blob.slice(f.lho, f.lho + 30).arrayBuffer());
+  f.start = f.lho + 30 + h.getUint16(26, true) + h.getUint16(28, true);
+  return f.start;
 }
 
 function fsize(n){
@@ -456,7 +473,7 @@ function renderFolder(prefix){
   out.appendChild(box);
 }
 
-function openEntry(f){
+async function openEntry(f){
   const F = window.__folder;
   const nm = f.name.split('/').pop();
   const ext = nm.split('.').pop().toLowerCase();
@@ -466,7 +483,10 @@ function openEntry(f){
     mp3:'audio/mpeg', m4a:'audio/mp4', wav:'audio/wav', aac:'audio/aac',
     pdf:'application/pdf', txt:'text/plain'};
   const mt = mimes[ext] || 'application/octet-stream';
-  const blob = new Blob([F.bytes.subarray(f.start, f.start + f.csize)], {type: mt});
+  // ZERO-COPY: a slice of the disk-backed blob — the device's own player
+  // STREAMS it; the movie never loads into page memory
+  const start = await entryStart(F.data, f);
+  const blob = F.data.slice(start, start + f.csize, mt);
   const u = URL.createObjectURL(blob);
   if (!(mt.startsWith('image/') || mt.startsWith('video/') ||
         mt.startsWith('audio/') || mt === 'application/pdf')){
